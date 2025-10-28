@@ -9,14 +9,25 @@ from typing import Any, Dict
 class Config:
     """Manages application configuration loaded from config.json."""
 
-    def __init__(self, config_path: str = "config.json"):
+    def __init__(self, config_filename: str = "config.json"):
         """
         Initialize configuration.
 
         Args:
-            config_path: Path to configuration file
+            config_filename: Configuration filename (default: config.json)
         """
-        self.config_path = Path(config_path)
+        # Get config directory path
+        base_path = Path(__file__).parent.parent  # ollama_processor/
+        config_dir = base_path / "config"
+
+        # Build config file path
+        self.config_path = config_dir / config_filename
+
+        # Validate config file exists
+        if not self.config_path.exists():
+            print(f"Error: Configuration file not found: {self.config_path}")
+            sys.exit(1)
+
         self._config: Dict[str, Any] = {}
         self.load()
 

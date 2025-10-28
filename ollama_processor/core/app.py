@@ -40,29 +40,77 @@ class App:
         self.logger.info("Application initialized")
 
     def _apply_styles(self):
-        """Load and apply QSS stylesheet."""
-        # Try multiple possible locations for styles.qss
-        styles_paths = [
-            Path(__file__).parent.parent
-            / "ui"
-            / "qss"
-            / "styles.qss",  # Recommended location
-            Path("ollama_processor/ui/qss/styles.qss"),  # Relative from project root
-            Path("styles.qss"),  # Legacy location (backwards compatibility)
+        """
+        Load and apply QSS stylesheets.
+
+        Supports multiple QSS files loaded in order. Files are combined and applied
+        as a single stylesheet. Later files can override earlier styles.
+
+        Current configuration loads only styles.qss, but the infrastructure supports
+        adding more files (e.g., theme files, component-specific styles) by simply
+        adding them to the style_files list.
+
+        QSS directory location: ollama_processor/ui/qss/
+        """
+        # Get QSS directory path
+        base_path = Path(__file__).parent.parent  # ollama_processor/
+        qss_dir = base_path / "ui" / "qss"
+
+        # Define stylesheet files to load in order
+        # To add more stylesheets, simply append to this list
+        # e.g., ["base.qss", "components.qss", "themes/light.qss"]
+        style_files = [
+            "styles.qss",  # Main stylesheet
         ]
 
-        for styles_path in styles_paths:
-            if styles_path.exists():
-                try:
-                    with open(styles_path, "r", encoding="utf-8") as f:
-                        stylesheet = f.read()
-                        self.qt_app.setStyleSheet(stylesheet)
-                    self.logger.info(f"Styles loaded successfully from {styles_path}")
-                    return
-                except Exception as e:
-                    self.logger.warning(f"Could not load {styles_path}: {e}")
+        # Validate QSS directory exists
+        if not qss_dir.exists() or not qss_dir.is_dir():
+            self.logger.warning(f"QSS directory not found: {qss_dir}")
+            return
 
-        self.logger.warning("styles.qss not found in any expected location")
+        # Load and combine all stylesheet files
+        combined_stylesheet = []
+        loaded_count = 0
+        checked_files = []
+
+        for style_file in style_files:
+            style_path = qss_dir / style_file
+            checked_files.append(str(style_path))
+
+            if not style_path.exists():
+                self.logger.debug(f"Stylesheet not found: {style_path}")
+                continue
+
+            try:
+                stylesheet = style_path.read_text(encoding="utf-8")
+
+                # Validate stylesheet is not empty
+                if not stylesheet.strip():
+                    self.logger.warning(f"Stylesheet is empty: {style_file}")
+                    continue
+
+                # Add file separator comment for debugging
+                combined_stylesheet.append(f"\n/* ===== {style_file} ===== */\n")
+                combined_stylesheet.append(stylesheet)
+                loaded_count += 1
+                self.logger.info(f"Loaded stylesheet: {style_file}")
+
+            except PermissionError:
+                self.logger.warning(f"Permission denied reading: {style_file}")
+            except UnicodeDecodeError as e:
+                self.logger.warning(f"Encoding error in {style_file}: {e}")
+            except Exception as e:
+                self.logger.warning(f"Unexpected error loading {style_file}: {e}")
+
+        # Apply combined stylesheet
+        if combined_stylesheet:
+            final_stylesheet = "".join(combined_stylesheet)
+            self.qt_app.setStyleSheet(final_stylesheet)
+            self.logger.info(f"Applied {loaded_count} stylesheet(s) from: {qss_dir}")
+        else:
+            self.logger.warning(
+                f"No valid stylesheets loaded. Checked files: {', '.join(checked_files)}"
+            )
 
     def set_window(self, window):
         """
